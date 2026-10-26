@@ -32,7 +32,7 @@ dev = [
 ]
 
 [project.scripts]
-arbiter = "arbiter.cli:app"
+arbiter = "arbiter.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
