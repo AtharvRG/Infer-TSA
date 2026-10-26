@@ -2,7 +2,23 @@
 
 import json
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+def extract_plain_text(item: Any) -> str:
+    """Recursively extract plain string content from string, list, or nested dict blocks."""
+    if item is None:
+        return ""
+    if isinstance(item, str):
+        return item
+    if isinstance(item, list):
+        return " ".join(extract_plain_text(x) for x in item).strip()
+    if isinstance(item, dict):
+        for key in ("text", "thinking", "reasoning_content", "content", "reason"):
+            if key in item and item[key] is not None:
+                return extract_plain_text(item[key])
+        return " ".join(extract_plain_text(v) for v in item.values()).strip()
+    return str(item)
 
 
 class Action(BaseModel):
@@ -10,7 +26,14 @@ class Action(BaseModel):
 
     name: str = Field(..., description="Tool name to invoke")
     args: Dict[str, Any] = Field(default_factory=dict, description="Arguments passed to the tool")
-    rationale: Optional[str] = Field(default=None, description="Optional reasoning explanation")
+    rationale: Optional[Any] = Field(default=None, description="Optional reasoning explanation")
+
+    @field_validator("rationale", mode="before")
+    @classmethod
+    def normalize_rationale(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        return extract_plain_text(v)
 
     def __hash__(self) -> int:
         serialized = json.dumps({"name": self.name, "args": self.args}, sort_keys=True)

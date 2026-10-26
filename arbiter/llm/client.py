@@ -11,7 +11,7 @@ from openai import AsyncOpenAI
 
 from arbiter.config import settings
 from arbiter.llm.budget import BudgetExhausted, Ledger
-from arbiter.tools.schema import Action
+from arbiter.tools.schema import Action, extract_plain_text
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,8 @@ class LLMClient:
                 self.ledger.spend(model, prompt_tokens, completion_tokens, node_id=node_id)
 
                 message = response.choices[0].message
-                content = message.content or ""
+                content = extract_plain_text(message.content or "")
+
                 action: Optional[Action] = None
 
                 # Parse tool call if present

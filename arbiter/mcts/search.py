@@ -130,7 +130,7 @@ async def search(
             if reward > best_reward:
                 best_reward = reward
 
-            if eval_env.solved(eval_node.state) or reward >= 1.0:
+            if eval_env.solved(eval_node.state):
                 solved = True
                 if event_callback:
                     event_callback("task_solved", {"node_id": eval_node.id, "reward": reward})
