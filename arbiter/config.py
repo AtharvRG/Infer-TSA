@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     # Database & Storage paths
     DB_PATH: Path = Field(default=Path("data/arbiter.db"), description="Path to SQLite database")
     LOG_PATH: Path = Field(default=Path("data/events.jsonl"), description="Path to events JSONL log")
+    RUNS_DIR: Path = Field(default=Path("data/runs"), description="Directory where HTML trees and run artifacts are saved")
 
     @model_validator(mode="after")
     def resolve_api_credentials(self) -> "Settings":

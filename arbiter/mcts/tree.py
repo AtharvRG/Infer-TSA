@@ -61,3 +61,8 @@ class SearchTree:
 
     def __len__(self) -> int:
         return len(self.nodes)
+
+
+# Alias for compatibility with blueprint naming
+Tree = SearchTree
+

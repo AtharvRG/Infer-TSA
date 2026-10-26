@@ -17,7 +17,11 @@ from arbiter.mcts.node import SearchNode
 from arbiter.mcts.selection import select
 from arbiter.mcts.simulation import simulate
 from arbiter.mcts.tree import SearchTree
+from arbiter.storage.db import save_nodes, save_run
+from arbiter.storage.log import default_event_logger
 from arbiter.tools.schema import Action
+from arbiter.viz.live import LiveSearchPanel
+from arbiter.viz.tree import export_tree_to_html
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +47,11 @@ async def search(
     budget: Optional[TokenBudget] = None,
     client: Optional[LLMClient] = None,
     run_id: Optional[str] = None,
+    task_id: str = "default",
     event_callback: Optional[Callable[[str, dict], None]] = None,
     concurrency_limit: int = 4,
+    enable_live: bool = False,
+    export_viz: bool = True,
 ) -> RunResult:
     """Execute MCTS search over tool actions subject to hard token and node caps.
 
@@ -53,8 +60,11 @@ async def search(
         budget: TokenBudget tracking object.
         client: LLMClient instance.
         run_id: Unique identifier for this search run.
+        task_id: Identifier of the task being solved.
         event_callback: Optional hook called on search events.
         concurrency_limit: Max concurrent expansion calls.
+        enable_live: Whether to render the Rich live terminal panel.
+        export_viz: Whether to export pyvis interactive HTML.
 
     Returns:
         RunResult summarizing best path, solution state, and token expenditure.
@@ -75,69 +85,90 @@ async def search(
     )
     tree = SearchTree(root=root_node, root_env=env)
 
-    if event_callback:
-        event_callback("search_started", {"run_id": active_run_id, "root_state": env.state_hash()})
+    def emit_event(kind: str, payload: dict) -> None:
+        default_event_logger.log(run_id=active_run_id, kind=kind, payload=payload)
+        if event_callback:
+            event_callback(kind, payload)
+
+    emit_event("search_started", {"run_id": active_run_id, "task_id": task_id, "root_state": env.state_hash()})
 
     solved = False
     best_reward = env.reward(root_node.state)
 
-    while (
-        not ledger.exhausted()
-        and len(tree) < settings.MAX_TREE_NODES
-        and not solved
-    ):
-        try:
-            # 1. Selection
-            selected_node = select(
-                root=root_node,
-                tree=tree,
-                ucb_c=settings.UCB_C,
-                progressive_c=settings.PROGRESSIVE_WIDENING_C,
-                alpha=settings.ALPHA,
-            )
+    with LiveSearchPanel(
+        run_id=active_run_id,
+        task_id=task_id,
+        enabled=enable_live,
+        max_wall_seconds=float(active_budget.max_wall_seconds),
+    ) as live_panel:
+        while (
+            not ledger.exhausted()
+            and len(tree) < settings.MAX_TREE_NODES
+            and not solved
+        ):
+            try:
+                live_panel.update(
+                    nodes=len(tree),
+                    depth=max(n.depth for n in tree.nodes.values()),
+                    flash_tokens=active_budget.total_flash_tokens,
+                    flagship_tokens=active_budget.total_flagship_tokens,
+                    dollars=active_budget.dollars,
+                    best_reward=best_reward,
+                    phase="Selection",
+                )
 
-            # 2. Expansion
-            # If node is not terminal and needs expansion
-            selected_env = tree.get_env(selected_node)
-            if not selected_env.done(selected_node.state):
-                try:
-                    expanded_child = await expand(
-                        node=selected_node,
-                        tree=tree,
-                        client=active_client,
-                        semaphore=sem,
-                    )
-                    eval_node = expanded_child
-                    eval_env = tree.get_env(expanded_child)
-                except BudgetExhausted:
-                    logger.warning("Flash token budget exhausted during expansion.")
+                # 1. Selection
+                selected_node = select(
+                    root=root_node,
+                    tree=tree,
+                    ucb_c=settings.UCB_C,
+                    progressive_c=settings.PROGRESSIVE_WIDENING_C,
+                    alpha=settings.ALPHA,
+                )
+
+                # 2. Expansion
+                selected_env = tree.get_env(selected_node)
+                if not selected_env.done(selected_node.state):
+                    live_panel.update(phase="Expanding (Flash)")
+                    try:
+                        expanded_child = await expand(
+                            node=selected_node,
+                            tree=tree,
+                            client=active_client,
+                            semaphore=sem,
+                        )
+                        eval_node = expanded_child
+                        eval_env = tree.get_env(expanded_child)
+                    except BudgetExhausted:
+                        logger.warning("Flash token budget exhausted during expansion.")
+                        emit_event("budget_exhausted", {"stage": "expansion", "budget": active_budget.total_tokens})
+                        break
+                else:
+                    eval_node = selected_node
+                    eval_env = selected_env
+
+                # 3. Simulation
+                live_panel.update(phase="Simulating")
+                reward = await simulate(
+                    node=eval_node,
+                    env=eval_env,
+                    client=active_client,
+                )
+
+                # 4. Backpropagation
+                live_panel.update(phase="Backpropagating")
+                backprop(eval_node, reward, gamma=settings.DISCOUNT_GAMMA)
+
+                # Track best reward and solve status
+                if reward > best_reward:
+                    best_reward = reward
+
+                if eval_env.solved(eval_node.state):
+                    solved = True
+                    emit_event("task_solved", {"node_id": eval_node.id, "reward": reward})
                     break
-            else:
-                eval_node = selected_node
-                eval_env = selected_env
 
-            # 3. Simulation
-            reward = await simulate(
-                node=eval_node,
-                env=eval_env,
-                client=active_client,
-            )
-
-            # 4. Backpropagation
-            backprop(eval_node, reward, gamma=settings.DISCOUNT_GAMMA)
-
-            # Track best reward and solve status
-            if reward > best_reward:
-                best_reward = reward
-
-            if eval_env.solved(eval_node.state):
-                solved = True
-                if event_callback:
-                    event_callback("task_solved", {"node_id": eval_node.id, "reward": reward})
-                break
-
-            if event_callback:
-                event_callback(
+                emit_event(
                     "node_evaluated",
                     {
                         "total_nodes": len(tree),
@@ -148,58 +179,113 @@ async def search(
                     },
                 )
 
-        except BudgetExhausted:
-            logger.info("Budget exhausted mid-search; proceeding to finalization.")
-            break
-        except Exception as e:
-            logger.error(f"Error during search iteration: {e}")
-            break
+            except BudgetExhausted:
+                logger.info("Budget exhausted mid-search; proceeding to finalization.")
+                emit_event("budget_exhausted", {"stage": "loop", "budget": active_budget.total_tokens})
+                break
+            except Exception as e:
+                logger.error(f"Error during search iteration: {e}")
+                emit_event("error", {"error": str(e)})
+                break
 
-    # 5. Finalization: Flagship model reviews top path and rationalizes final action
-    best_path_nodes = tree.best_path(root_node)
-    best_leaf_node = best_path_nodes[-1]
-    best_env = tree.get_env(best_leaf_node)
+        # 5. Finalization: Flagship model reviews top path and rationalizes final action
+        live_panel.update(phase="Finalizing (Flagship)")
+        best_path_nodes = tree.best_path(root_node)
+        best_leaf_node = best_path_nodes[-1]
+        best_env = tree.get_env(best_leaf_node)
 
-    final_action = Action(name="submit", args={"summary": "Search completed."})
-    rationale = "Completed search trajectory."
+        final_action = Action(name="submit", args={"summary": "Search completed."})
+        rationale = "Completed search trajectory."
 
-    if not ledger.exhausted():
+        if not ledger.exhausted():
+            try:
+                finalize_messages = [
+                    {
+                        "role": "system",
+                        "content": "You are a principal engineer verifying the final patch and outcome of a search trajectory.",
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Review the trajectory of {len(best_path_nodes)} steps:\n"
+                            f"{best_env.render()}\n"
+                            "Provide a 1-paragraph summary rationale and confirm final submission action."
+                        ),
+                    },
+                ]
+                final_action, rationale = await active_client.finalize(
+                    messages=finalize_messages,
+                    tools=best_env.tools(),
+                    node_id=best_leaf_node.id,
+                )
+            except Exception as e:
+                logger.warning(f"Finalize call failed or skipped ({e}). Using best path leaf state.")
+
+        elapsed = time.time() - start_time
+        final_reward = best_env.reward(best_leaf_node.state)
+        is_solved = solved or final_reward >= 1.0
+
+        # Persist run to SQLite
         try:
-            finalize_messages = [
-                {
-                    "role": "system",
-                    "content": "You are a principal engineer verifying the final patch and outcome of a search trajectory.",
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        f"Review the trajectory of {len(best_path_nodes)} steps:\n"
-                        f"{best_env.render()}\n"
-                        "Provide a 1-paragraph summary rationale and confirm final submission action."
-                    ),
-                },
-            ]
-            final_action, rationale = await active_client.finalize(
-                messages=finalize_messages,
-                tools=best_env.tools(),
-                node_id=best_leaf_node.id,
-            )
+            save_run({
+                "id": active_run_id,
+                "task_id": task_id,
+                "algo": "mcts",
+                "started": start_time,
+                "finished": time.time(),
+                "solved": is_solved,
+                "flash_in": active_budget.flash_in,
+                "flash_out": active_budget.flash_out,
+                "flagship_in": active_budget.flagship_in,
+                "flagship_out": active_budget.flagship_out,
+                "dollars": active_budget.dollars,
+                "n_nodes": len(tree),
+            })
+
+            node_records = []
+            for n in tree.nodes.values():
+                node_records.append({
+                    "id": n.id,
+                    "run_id": active_run_id,
+                    "parent_id": n.parent.id if n.parent else None,
+                    "action_json": n.action_taken.model_dump() if n.action_taken else None,
+                    "visits": n.visits,
+                    "value": n.value,
+                    "depth": n.depth,
+                    "state_hash": n.state_hash,
+                    "created": getattr(n, "created", start_time),
+                })
+            save_nodes(node_records)
         except Exception as e:
-            logger.warning(f"Finalize call failed or skipped ({e}). Using best path leaf state.")
+            logger.error(f"Failed to persist run/nodes to SQLite: {e}")
 
-    elapsed = time.time() - start_time
-    final_reward = best_env.reward(best_leaf_node.state)
-    is_solved = solved or final_reward >= 1.0
+        # Export visualization
+        if export_viz:
+            try:
+                export_tree_to_html(tree=tree, run_id=active_run_id)
+            except Exception as e:
+                logger.warning(f"Failed to export visualization: {e}")
 
-    return RunResult(
-        run_id=active_run_id,
-        solved=is_solved,
-        reward=final_reward,
-        path=best_path_nodes,
-        final_action=final_action,
-        rationale=rationale,
-        budget=active_budget,
-        tree=tree,
-        total_nodes=len(tree),
-        elapsed_seconds=elapsed,
-    )
+        emit_event(
+            "search_finished",
+            {
+                "solved": is_solved,
+                "reward": final_reward,
+                "total_nodes": len(tree),
+                "elapsed": elapsed,
+                "dollars": active_budget.dollars,
+            },
+        )
+
+        return RunResult(
+            run_id=active_run_id,
+            solved=is_solved,
+            reward=final_reward,
+            path=best_path_nodes,
+            final_action=final_action,
+            rationale=rationale,
+            budget=active_budget,
+            tree=tree,
+            total_nodes=len(tree),
+            elapsed_seconds=elapsed,
+        )
