@@ -39,11 +39,13 @@ class LLMClient:
         temperature: float = 0.7,
         max_retries: int = 3,
         node_id: Optional[str] = None,
-    ) -> Tuple[Optional[Action], str, int, int]:
+        return_all_actions: bool = False,
+    ) -> Tuple[Any, str, int, int]:
         """Execute chat completion with jittered exponential backoff and budget check."""
-        # 1. Budget pre-check (estimate 1500 tokens)
-        if not self.ledger.can_spend(model, estimate=1500):
-            raise BudgetExhausted(f"Cannot spend on {model}: budget limits reached.")
+        # 1. Budget pre-check with dynamic estimate
+        est_tokens = max(200, sum(len(str(m.get("content", "") or "")) for m in messages) // 4 + 100)
+        if not self.ledger.can_spend(model, estimate=est_tokens):
+            raise BudgetExhausted(f"Cannot spend estimated {est_tokens} on {model}: budget limits reached.")
 
         kwargs: Dict[str, Any] = {
             "model": model,
@@ -76,22 +78,28 @@ class LLMClient:
                 message = response.choices[0].message
                 content = extract_plain_text(message.content or "")
 
-                action: Optional[Action] = None
+                parsed_actions: List[Action] = []
 
-                # Parse tool call if present
+                # Parse all tool calls if present
                 if message.tool_calls:
-                    tc = message.tool_calls[0]
-                    name = tc.function.name
-                    try:
-                        args = json.loads(tc.function.arguments or "{}")
-                    except json.JSONDecodeError:
-                        args = {}
-                    action = Action(name=name, args=args, rationale=content)
+                    for tc in message.tool_calls:
+                        name = tc.function.name
+                        try:
+                            args = json.loads(tc.function.arguments or "{}")
+                        except json.JSONDecodeError:
+                            args = {}
+                        parsed_actions.append(Action(name=name, args=args, rationale=content))
                 elif content.strip():
                     # Attempt JSON parse of content in case model output structured JSON directly
-                    action = self._parse_fallback_action(content)
+                    fallback = self._parse_fallback_action(content)
+                    if fallback:
+                        parsed_actions.append(fallback)
 
-                return action, content, prompt_tokens, completion_tokens
+                primary_action = parsed_actions[0] if parsed_actions else None
+
+                if return_all_actions:
+                    return parsed_actions, content, prompt_tokens, completion_tokens
+                return primary_action, content, prompt_tokens, completion_tokens
 
             except (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError) as e:
                 last_error = e
@@ -124,8 +132,15 @@ class LLMClient:
         elif "```" in cleaned:
             cleaned = cleaned.split("```", 1)[1].split("```", 1)[0].strip()
 
+        import re
+        match = re.search(r'\{[^{}]*"name"[^{}]*\}', cleaned, re.DOTALL)
+        if match:
+            candidate = match.group(0)
+        else:
+            candidate = cleaned
+
         try:
-            data = json.loads(cleaned)
+            data = json.loads(candidate)
             if isinstance(data, dict) and "name" in data:
                 return Action(name=data["name"], args=data.get("args", {}), rationale=text)
         except Exception:
@@ -157,11 +172,16 @@ class LLMClient:
                 tools=tools,
                 temperature=0.7 + (i * 0.1),
                 node_id=node_id,
+                return_all_actions=True,
             )
             for i in range(k)
         ]
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        for res in results:
+            if isinstance(res, BudgetExhausted):
+                raise res
 
         actions: List[Action] = []
         seen = set()
@@ -169,10 +189,15 @@ class LLMClient:
             if isinstance(res, Exception):
                 logger.warning(f"Expansion call failed: {res}")
                 continue
-            act, _, _, _ = res
-            if act is not None and act not in seen:
-                seen.add(act)
-                actions.append(act)
+            cand_actions, _, _, _ = res
+            if isinstance(cand_actions, list):
+                for act in cand_actions:
+                    if act is not None and act not in seen:
+                        seen.add(act)
+                        actions.append(act)
+            elif cand_actions is not None and cand_actions not in seen:
+                seen.add(cand_actions)
+                actions.append(cand_actions)
 
         return actions
 
@@ -242,6 +267,13 @@ class LLMClient:
                 clean = clean.split("```json", 1)[1].split("```", 1)[0].strip()
             elif "```" in clean:
                 clean = clean.split("```", 1)[1].split("```", 1)[0].strip()
+
+            import re
+            match = re.search(r'\{[^{}]*"score"[^{}]*\}', clean, re.DOTALL)
+            if not match:
+                match = re.search(r'\{.*\}', clean, re.DOTALL)
+            if match:
+                clean = match.group(0)
 
             data = json.loads(clean)
             score = float(data.get("score", 0.0))

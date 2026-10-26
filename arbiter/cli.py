@@ -6,6 +6,18 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+# Ensure standard output supports UTF-8 on Windows
+if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 import typer
 from rich.console import Console
 
@@ -16,7 +28,7 @@ app = typer.Typer(
     help="MCTS inference-time search agent over LLM tool-call actions.",
     no_args_is_help=True,
 )
-console = Console()
+console = Console(highlight=False)
 
 # ── sandbox ──────────────────────────────────────────────────────────────
 
@@ -40,9 +52,9 @@ def sandbox_build() -> None:
     console.print(f"[bold]Building sandbox image: {settings.DOCKER_IMAGE}[/bold]")
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode == 0:
-        console.print(f"[green]✓ Image built: {settings.DOCKER_IMAGE}[/green]")
+        console.print(f"[green][OK] Image built: {settings.DOCKER_IMAGE}[/green]")
     else:
-        console.print(f"[red]✗ Build failed:[/red]\n{result.stderr}")
+        console.print(f"[red][FAIL] Build failed:[/red]\n{result.stderr}")
         raise typer.Exit(1)
 
 
@@ -86,7 +98,7 @@ def cmd_search(
 
     console.print(f"\n[bold]Search Complete[/bold]")
     console.print(f"  Run ID:     {result.run_id}")
-    console.print(f"  Solved:     {'[green]✓[/green]' if result.solved else '[red]✗[/red]'}")
+    console.print(f"  Solved:     {'[green]Yes[/green]' if result.solved else '[red]No[/red]'}")
     console.print(f"  Reward:     {result.reward:.3f}")
     console.print(f"  Nodes:      {result.total_nodes}")
     console.print(f"  Tokens:     {result.budget.total_tokens:,}")

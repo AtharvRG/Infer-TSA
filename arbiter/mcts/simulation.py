@@ -5,6 +5,7 @@ from typing import Optional
 
 from arbiter.config import settings
 from arbiter.envs.base import Environment
+from arbiter.llm.budget import BudgetExhausted
 from arbiter.llm.client import LLMClient
 from arbiter.mcts.node import SearchNode
 
@@ -30,10 +31,10 @@ async def simulate(
     """
     sim_mode = mode or settings.SIM_MODE
 
-    # If the environment has already reached objective solve, return immediate 1.0
+    # If the environment has already reached terminal or objective solve, return immediate direct reward
     direct_reward = env.reward(node.state)
-    if direct_reward >= 1.0:
-        return 1.0
+    if env.done(node.state) or direct_reward >= 1.0:
+        return direct_reward
 
     if sim_mode == "self_critique":
         messages = [
@@ -51,6 +52,8 @@ async def simulate(
             critique_score, _ = await client.critique(messages, rubric=rubric, node_id=node.id)
             # Combine critique score with direct environment reward if any
             return max(direct_reward, critique_score)
+        except BudgetExhausted:
+            raise
         except Exception as e:
             logger.warning(f"Self-critique simulation failed ({e}), falling back to direct reward {direct_reward}")
             return direct_reward

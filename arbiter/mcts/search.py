@@ -94,6 +94,7 @@ async def search(
 
     solved = False
     best_reward = env.reward(root_node.state)
+    budget_exhausted = False
 
     with LiveSearchPanel(
         run_id=active_run_id,
@@ -102,7 +103,8 @@ async def search(
         max_wall_seconds=float(active_budget.max_wall_seconds),
     ) as live_panel:
         while (
-            not ledger.exhausted()
+            not ledger.flash_exhausted()
+            and not budget_exhausted
             and len(tree) < settings.MAX_TREE_NODES
             and not solved
         ):
@@ -142,6 +144,7 @@ async def search(
                     except BudgetExhausted:
                         logger.warning("Flash token budget exhausted during expansion.")
                         emit_event("budget_exhausted", {"stage": "expansion", "budget": active_budget.total_tokens})
+                        budget_exhausted = True
                         break
                 else:
                     eval_node = selected_node
@@ -149,11 +152,17 @@ async def search(
 
                 # 3. Simulation
                 live_panel.update(phase="Simulating")
-                reward = await simulate(
-                    node=eval_node,
-                    env=eval_env,
-                    client=active_client,
-                )
+                try:
+                    reward = await simulate(
+                        node=eval_node,
+                        env=eval_env,
+                        client=active_client,
+                    )
+                except BudgetExhausted:
+                    logger.warning("Token budget exhausted during simulation.")
+                    emit_event("budget_exhausted", {"stage": "simulation", "budget": active_budget.total_tokens})
+                    budget_exhausted = True
+                    break
 
                 # 4. Backpropagation
                 live_panel.update(phase="Backpropagating")
@@ -173,6 +182,8 @@ async def search(
                     {
                         "total_nodes": len(tree),
                         "node_id": eval_node.id,
+                        "action": eval_node.action_taken.name if eval_node.action_taken else "root",
+                        "args": eval_node.action_taken.args if eval_node.action_taken else {},
                         "reward": reward,
                         "best_reward": best_reward,
                         "total_tokens": active_budget.total_tokens,
@@ -182,6 +193,7 @@ async def search(
             except BudgetExhausted:
                 logger.info("Budget exhausted mid-search; proceeding to finalization.")
                 emit_event("budget_exhausted", {"stage": "loop", "budget": active_budget.total_tokens})
+                budget_exhausted = True
                 break
             except Exception as e:
                 logger.error(f"Error during search iteration: {e}")
@@ -197,7 +209,7 @@ async def search(
         final_action = Action(name="submit", args={"summary": "Search completed."})
         rationale = "Completed search trajectory."
 
-        if not ledger.exhausted():
+        if not ledger.flagship_exhausted():
             try:
                 finalize_messages = [
                     {

@@ -112,6 +112,19 @@ class Ledger:
         else:
             return (self.budget.total_flagship_tokens + estimate) <= self.budget.max_flagship_tokens
 
+    def flash_exhausted(self) -> bool:
+        """Check if flash expansion budget or wall clock is exhausted."""
+        if self.budget.elapsed_seconds > self.budget.max_wall_seconds:
+            return True
+        min_flash_buffer = min(100, max(1, self.budget.max_flash_tokens // 10))
+        return (self.budget.total_flash_tokens + min_flash_buffer) >= self.budget.max_flash_tokens
+
+    def flagship_exhausted(self) -> bool:
+        """Check if flagship budget or wall clock is exhausted."""
+        if self.budget.elapsed_seconds > self.budget.max_wall_seconds:
+            return True
+        return self.budget.total_flagship_tokens >= self.budget.max_flagship_tokens
+
     def exhausted(self) -> bool:
         """Check if any hard budget cap is reached.
 
@@ -123,6 +136,9 @@ class Ledger:
         if self.budget.total_flash_tokens >= self.budget.max_flash_tokens:
             return True
         if self.budget.total_flagship_tokens >= self.budget.max_flagship_tokens:
+            return True
+        min_flash_buffer = min(100, max(1, self.budget.max_flash_tokens // 10))
+        if (self.budget.total_flash_tokens + min_flash_buffer) > self.budget.max_flash_tokens:
             return True
         return False
 
