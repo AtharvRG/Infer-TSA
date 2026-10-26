@@ -4,6 +4,7 @@ import time
 import pytest
 from pathlib import Path
 
+from arbiter.config import settings
 from arbiter.llm.budget import BudgetExhausted, Ledger, TokenBudget
 from arbiter.llm.router import route_call
 from arbiter.tools.schema import Action
@@ -87,7 +88,7 @@ def test_router_logic():
 
     # Finalize phase routes to flagship model
     model, k = route_call("finalize", budget)
-    assert "plus" in model.lower() or "large" in model.lower() or model == "glm-4-plus"
+    assert model == settings.FINALIZE_MODEL
     assert k == 1
 
 
