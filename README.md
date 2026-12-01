@@ -1,4 +1,4 @@
-# Arbiter — MCTS Inference-Time Search over LLM Tool Calls
+# MCTS Inference-Time Search over LLM Tool Calls
 
 Arbiter is an inference-time search agent that runs **Monte-Carlo Tree Search (MCTS) over LLM tool-call actions**. A cheap "expansion" model proposes candidate actions at each tree node; a flagship model verifies and finalizes only the most promising path. A hard token budget caps cost per task, making spend **predictable and bounded**. The system benchmarks against a plain ReAct baseline on SWE-bench Lite, producing a cost/quality Pareto frontier.
 
