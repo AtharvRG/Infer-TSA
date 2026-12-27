@@ -1,6 +1,6 @@
-# MCTS Inference-Time Search over LLM Tool Calls
+# InferTSA — MCTS Inference-Time Search over LLM Tool Calls
 
-Arbiter is an inference-time search agent that runs **Monte-Carlo Tree Search (MCTS) over LLM tool-call actions**. A cheap "expansion" model proposes candidate actions at each tree node; a flagship model verifies and finalizes only the most promising path. A hard token budget caps cost per task, making spend **predictable and bounded**. The system benchmarks against a plain ReAct baseline on SWE-bench Lite, producing a cost/quality Pareto frontier.
+InferTSA is an inference-time search agent that runs **Monte-Carlo Tree Search (MCTS) over LLM tool-call actions**. A cheap "expansion" model proposes candidate actions at each tree node; a flagship model verifies and finalizes only the most promising path. A hard token budget caps cost per task, making spend **predictable and bounded**. The system benchmarks against a plain ReAct baseline on SWE-bench Lite, producing a cost/quality Pareto frontier.
 
 No LangChain, no LlamaIndex, no agent frameworks — just a `while` loop, a `heapq`, and UCB1.
 
@@ -25,7 +25,7 @@ graph TD
 
     Flash --> Budget["Token Budget<br/>Governor"]
     Flagship --> Budget
-    Budget --> Ledger["SQLite Ledger<br/>(arbiter.db)"]
+    Budget --> Ledger["SQLite Ledger<br/>(infertsa.db)"]
 
     Search --> Env["Environment<br/>(ToyEnv / CodingEnv)"]
     Env --> Sandbox["Docker Sandbox<br/>(network=none)"]
@@ -71,9 +71,9 @@ pip install -e ".[dev]"
 ### 3. Build the Sandbox (optional, for SWE-bench)
 
 ```bash
-arbiter sandbox build
+infertsa sandbox build
 # or
-docker build -t arbiter-sandbox:latest .
+docker build -t infertsa-sandbox:latest .
 ```
 
 ---
@@ -83,7 +83,7 @@ docker build -t arbiter-sandbox:latest .
 ### Run a Single Search (Toy Task)
 
 ```bash
-arbiter search --task seed-1 --budget 50000 --viz --live
+infertsa search --task seed-1 --budget 50000 --viz --live
 ```
 
 This runs MCTS on a simple file-puzzle task, shows a live Rich panel, and opens an interactive tree HTML.
@@ -92,10 +92,10 @@ This runs MCTS on a simple file-puzzle task, shows a live Rich panel, and opens 
 
 ```bash
 # MCTS only
-arbiter eval --suite toy --n 5 --algo mcts
+infertsa eval --suite toy --n 5 --algo mcts
 
 # Both MCTS and ReAct for comparison
-arbiter eval --suite swe-bench-lite --n 20 --algo both
+infertsa eval --suite swe-bench-lite --n 20 --algo both
 ```
 
 This produces `data/report.md` (comparison table) and `data/pareto.csv` (per-task rows).
@@ -103,20 +103,20 @@ This produces `data/report.md` (comparison table) and `data/pareto.csv` (per-tas
 ### View a Previous Tree
 
 ```bash
-arbiter viz <run-id>
+infertsa viz <run-id>
 ```
 
 ### Verify Available Models
 
 ```bash
-arbiter verify-models
+infertsa verify-models
 ```
 
 ---
 
 ## Cost Model
 
-Arbiter uses a **cascade architecture** to control cost:
+InferTSA uses a **cascade architecture** to control cost:
 
 1. **Expansion (Flash tier)**: The cheapest available model generates K=3 candidate actions per MCTS node. Parallel calls with varied temperature produce diverse options.
 
@@ -144,7 +144,7 @@ The $/solved metric answers: *"How much does it cost to solve one task?"* — ma
 
 ### New Environment
 
-Implement `arbiter.envs.base.Environment`:
+Implement `infertsa.envs.base.Environment`:
 
 ```python
 class MyEnv(Environment):
@@ -159,12 +159,12 @@ class MyEnv(Environment):
 
 ### New Value Function
 
-Add a simulation strategy in `arbiter/mcts/simulation.py` and register it via `config.SIM_MODE`.
+Add a simulation strategy in `infertsa/mcts/simulation.py` and register it via `config.SIM_MODE`.
 
 ### New Tool
 
-1. Add the JSON schema in `arbiter/tools/schema.py`
-2. Implement the handler in `arbiter/tools/fs.py` (or a new file)
+1. Add the JSON schema in `infertsa/tools/schema.py`
+2. Implement the handler in `infertsa/tools/fs.py` (or a new file)
 3. Wire it into your Environment's `tools()` and action dispatch
 
 ---
@@ -172,7 +172,7 @@ Add a simulation strategy in `arbiter/mcts/simulation.py` and register it via `c
 ## Project Structure
 
 ```
-arbiter/
+infertsa/
   config.py              # pydantic-settings, all env vars
   cli.py                 # typer CLI entrypoint
   llm/

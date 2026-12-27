@@ -3,11 +3,11 @@
 import pytest
 from pathlib import Path
 
-from arbiter.envs.coding import CodingEnv
-from arbiter.envs.tasks import Task, load_swebench_lite
-from arbiter.sandbox.workspace import Workspace
-from arbiter.tools.schema import Action
-from arbiter.tools.test import parse_pytest_output
+from infertsa.envs.coding import CodingEnv
+from infertsa.envs.tasks import Task, load_swebench_lite
+from infertsa.sandbox.workspace import Workspace
+from infertsa.tools.schema import Action
+from infertsa.tools.test import parse_pytest_output
 
 
 def test_task_model() -> None:

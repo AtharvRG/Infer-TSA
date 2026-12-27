@@ -3,13 +3,13 @@ requires = ["setuptools>=65.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "arbiter"
+name = "infertsa"
 version = "0.1.0"
-description = "Arbiter: An MCTS Inference-Time Search Agent over LLM Tool Calls"
+description = "InferTSA: An MCTS Inference-Time Search Agent over LLM Tool Calls"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [
-    { name = "Arbiter Team" }
+    { name = "InferTSA Team" }
 ]
 dependencies = [
     "openai>=1.50.0",
@@ -32,11 +32,11 @@ dev = [
 ]
 
 [project.scripts]
-arbiter = "arbiter.cli:main"
+infertsa = "infertsa.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["arbiter*"]
+include = ["infertsa*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -8,17 +8,17 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from arbiter.config import settings
-from arbiter.envs.toy import ToyEnv
-from arbiter.llm.budget import Ledger, TokenBudget
-from arbiter.llm.client import LLMClient
-from arbiter.mcts.search import search
-from arbiter.sandbox.workspace import Workspace
+from infertsa.config import settings
+from infertsa.envs.toy import ToyEnv
+from infertsa.llm.budget import Ledger, TokenBudget
+from infertsa.llm.client import LLMClient
+from infertsa.mcts.search import search
+from infertsa.sandbox.workspace import Workspace
 
 
 async def main():
     print("=" * 60)
-    print("Arbiter MCTS Smoke Test: Seed-1 Toy Task")
+    print("InferTSA MCTS Smoke Test: Seed-1 Toy Task")
     print("=" * 60)
 
     workspace = Workspace()
@@ -34,7 +34,7 @@ async def main():
         bool(api_key_val)
         and not api_key_val.startswith("your-")
         and "placeholder" not in api_key_val.lower()
-        and os.environ.get("ARBITER_MOCK") != "1"
+        and os.environ.get("INFERTSA_MOCK") != "1"
         and "--mock" not in sys.argv
     )
 

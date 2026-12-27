@@ -1,1 +1,1 @@
-"""Test suite for Arbiter."""
+"""Test suite for InferTSA."""

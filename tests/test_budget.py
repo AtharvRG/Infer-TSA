@@ -4,10 +4,10 @@ import time
 import pytest
 from pathlib import Path
 
-from arbiter.config import settings
-from arbiter.llm.budget import BudgetExhausted, Ledger, TokenBudget
-from arbiter.llm.router import route_call
-from arbiter.tools.schema import Action
+from infertsa.config import settings
+from infertsa.llm.budget import BudgetExhausted, Ledger, TokenBudget
+from infertsa.llm.router import route_call
+from infertsa.tools.schema import Action
 
 
 def test_token_budget_properties():
@@ -26,7 +26,7 @@ def test_token_budget_properties():
 
 
 def test_budget_exhaustion_flash(tmp_path: Path):
-    db_file = tmp_path / "test_arbiter.db"
+    db_file = tmp_path / "test_infertsa.db"
     budget = TokenBudget(max_flash_tokens=500, max_flagship_tokens=1000)
     ledger = Ledger(run_id="run-1", budget=budget, db_path=db_file)
 
@@ -40,7 +40,7 @@ def test_budget_exhaustion_flash(tmp_path: Path):
 
 
 def test_budget_exhaustion_flagship(tmp_path: Path):
-    db_file = tmp_path / "test_arbiter.db"
+    db_file = tmp_path / "test_infertsa.db"
     budget = TokenBudget(max_flash_tokens=1000, max_flagship_tokens=300)
     ledger = Ledger(run_id="run-2", budget=budget, db_path=db_file)
 
@@ -50,7 +50,7 @@ def test_budget_exhaustion_flagship(tmp_path: Path):
 
 def test_ledger_persistence_and_timing(tmp_path: Path):
     """Test token ledger persists every API call to SQLite within 1s of response."""
-    db_file = tmp_path / "test_arbiter.db"
+    db_file = tmp_path / "test_infertsa.db"
     ledger = Ledger(run_id="run-test", db_path=db_file)
 
     start_time = time.time()

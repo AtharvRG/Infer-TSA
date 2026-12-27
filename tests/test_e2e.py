@@ -1,12 +1,12 @@
 """End-to-end tests for MCTS search on ToyEnv (verifying solve in < 5K tokens)."""
 
 import pytest
-from arbiter.envs.toy import ToyEnv
-from arbiter.llm.budget import Ledger, TokenBudget
-from arbiter.llm.client import LLMClient
-from arbiter.mcts.search import search
-from arbiter.sandbox.workspace import Workspace
-from arbiter.tools.schema import Action
+from infertsa.envs.toy import ToyEnv
+from infertsa.llm.budget import Ledger, TokenBudget
+from infertsa.llm.client import LLMClient
+from infertsa.mcts.search import search
+from infertsa.sandbox.workspace import Workspace
+from infertsa.tools.schema import Action
 
 
 class MockToySolverClient:

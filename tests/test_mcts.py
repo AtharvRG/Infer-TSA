@@ -2,16 +2,16 @@
 
 import math
 import pytest
-from arbiter.config import settings
-from arbiter.envs.base import EnvState
-from arbiter.envs.toy import ToyEnv
-from arbiter.sandbox.workspace import Workspace
-from arbiter.mcts.backprop import backprop
-from arbiter.mcts.node import SearchNode
-from arbiter.mcts.selection import select, select_child, ucb_score
-from arbiter.mcts.simulation import simulate
-from arbiter.mcts.tree import SearchTree
-from arbiter.tools.schema import Action
+from infertsa.config import settings
+from infertsa.envs.base import EnvState
+from infertsa.envs.toy import ToyEnv
+from infertsa.sandbox.workspace import Workspace
+from infertsa.mcts.backprop import backprop
+from infertsa.mcts.node import SearchNode
+from infertsa.mcts.selection import select, select_child, ucb_score
+from infertsa.mcts.simulation import simulate
+from infertsa.mcts.tree import SearchTree
+from infertsa.tools.schema import Action
 
 
 def test_ucb1_scoring_deterministic_golden_value():

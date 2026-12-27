@@ -4,24 +4,24 @@ from unittest.mock import MagicMock
 import pytest
 from pathlib import Path
 
-from arbiter.sandbox.docker_runner import DockerRunner, ExecResult
-from arbiter.sandbox.workspace import Workspace
+from infertsa.sandbox.docker_runner import DockerRunner, ExecResult
+from infertsa.sandbox.workspace import Workspace
 
 
 def test_workspace_crud(tmp_path: Path):
     ws = Workspace(tmp_path / "ws1")
-    ws.write_file("test.txt", "hello arbiter")
+    ws.write_file("test.txt", "hello infertsa")
     assert ws.exists("test.txt")
-    assert ws.read_file("test.txt") == "hello arbiter"
+    assert ws.read_file("test.txt") == "hello infertsa"
 
     # Test cloning
     clone_ws = ws.clone()
     assert clone_ws.exists("test.txt")
-    assert clone_ws.read_file("test.txt") == "hello arbiter"
+    assert clone_ws.read_file("test.txt") == "hello infertsa"
 
     # Modify clone, original untouched
     clone_ws.write_file("test.txt", "hello branch")
-    assert ws.read_file("test.txt") == "hello arbiter"
+    assert ws.read_file("test.txt") == "hello infertsa"
     assert clone_ws.read_file("test.txt") == "hello branch"
 
     clone_ws.cleanup()
@@ -56,7 +56,7 @@ def test_docker_runner_configuration_and_isolation():
     mock_container.wait.return_value = {"StatusCode": 0}
     mock_container.logs.return_value = b"success"
 
-    runner = DockerRunner(image="arbiter-sandbox:latest", wall_clock_s=10)
+    runner = DockerRunner(image="infertsa-sandbox:latest", wall_clock_s=10)
     runner._docker_checked = True
     runner._docker_client = mock_client
 

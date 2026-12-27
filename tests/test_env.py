@@ -3,10 +3,10 @@
 import pytest
 from pathlib import Path
 
-from arbiter.envs.toy import ToyEnv
-from arbiter.sandbox.workspace import Workspace
-from arbiter.tools import fs
-from arbiter.tools.schema import Action
+from infertsa.envs.toy import ToyEnv
+from infertsa.sandbox.workspace import Workspace
+from infertsa.tools import fs
+from infertsa.tools.schema import Action
 
 
 def test_fs_tools(tmp_path: Path):

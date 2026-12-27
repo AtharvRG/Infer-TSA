@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from arbiter.config import settings
-from arbiter.llm.budget import Ledger, TokenBudget
-from arbiter.mcts.node import SearchNode
-from arbiter.mcts.tree import SearchTree
-from arbiter.storage.db import (
+from infertsa.config import settings
+from infertsa.llm.budget import Ledger, TokenBudget
+from infertsa.mcts.node import SearchNode
+from infertsa.mcts.tree import SearchTree
+from infertsa.storage.db import (
     get_nodes,
     get_run,
     init_db,
@@ -18,15 +18,15 @@ from arbiter.storage.db import (
     save_nodes,
     save_run,
 )
-from arbiter.storage.log import EventLogger
-from arbiter.tools.schema import Action
-from arbiter.viz.live import LiveSearchPanel
-from arbiter.viz.tree import export_html, export_tree_to_html
+from infertsa.storage.log import EventLogger
+from infertsa.tools.schema import Action
+from infertsa.viz.live import LiveSearchPanel
+from infertsa.viz.tree import export_html, export_tree_to_html
 
 
 def test_db_persistence(tmp_path: Path):
     """Verify SQLite CRUD for runs, nodes, and events."""
-    db_file = tmp_path / "test_arbiter.db"
+    db_file = tmp_path / "test_infertsa.db"
     init_db(db_file)
 
     # 1. Save and retrieve run

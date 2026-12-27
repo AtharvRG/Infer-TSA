@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pathlib import Path
 
-from arbiter.llm.budget import Ledger
-from arbiter.llm.client import LLMClient
-from arbiter.tools.schema import Action, DEFAULT_CODING_TOOLS
+from infertsa.llm.budget import Ledger
+from infertsa.llm.client import LLMClient
+from infertsa.tools.schema import Action, DEFAULT_CODING_TOOLS
 
 
 @pytest.mark.asyncio

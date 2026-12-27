@@ -6,7 +6,7 @@ import httpx
 from rich.console import Console
 from rich.table import Table
 
-from arbiter.config import settings
+from infertsa.config import settings
 
 console = Console()
 
